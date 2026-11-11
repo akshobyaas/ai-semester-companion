@@ -1,14 +1,10 @@
 const mongoose = require("mongoose");
 
 /**
- * Chunk has no equivalent in the original SQLAlchemy models — the Python
- * version kept embeddings entirely inside ChromaDB, separate from Postgres.
- * Moving to MongoDB Atlas Vector Search means embeddings live in the same
- * database as everything else, so this collection is new to the MERN port.
+ * A text chunk of an uploaded document together with its embedding.
  *
- * courseId is denormalized (duplicated from documentId's parent) purely so
- * retrieval queries can filter by course without an extra join/populate —
- * a deliberate Mongo-style tradeoff, not an oversight.
+ * courseId is denormalized from the parent document so retrieval queries can
+ * filter by course without a join/populate.
  */
 const chunkSchema = new mongoose.Schema(
   {
@@ -28,7 +24,7 @@ const chunkSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    // Dimension depends on the embedding model chosen in Phase 6
+    // Dimension depends on the embedding model (384 for all-MiniLM-L6-v2)
     // (e.g. 1536 for text-embedding-3-small). Left unconstrained here;
     // the Atlas Vector Search index definition enforces dimensionality.
     embedding: {

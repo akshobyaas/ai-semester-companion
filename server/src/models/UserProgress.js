@@ -25,9 +25,8 @@ const userProgressSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Every route that reads/writes progress does so via (userId, topicId) —
-// this compound unique index is what makes the "upsert" pattern in
-// _update_progress (Phase 10/learning routes) safe from race conditions.
+// Progress is always read/written via (userId, topicId); this compound
+// unique index makes the upsert pattern safe from race conditions.
 userProgressSchema.index({ userId: 1, topicId: 1 }, { unique: true });
 
 module.exports = {

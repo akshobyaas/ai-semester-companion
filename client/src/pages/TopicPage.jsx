@@ -18,7 +18,7 @@ export default function TopicPage() {
   useEffect(() => {
     setLoading(true);
     // First load may take a moment — the backend lazily generates content
-    // on first view via the teaching agent (Phase 10), not pre-computed.
+    // on first view via the teaching agent, not pre-computed.
     learningAPI
       .getTopicContent(topicId)
       .then((res) => setTopic(res.data))

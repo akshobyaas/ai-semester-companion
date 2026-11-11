@@ -22,9 +22,7 @@ const courseSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Note: SQLAlchemy version cascades deletes to Document/Unit/Roadmap on Course delete.
-// Mongo has no native cascade — this must be handled explicitly wherever course
-// deletion is implemented (a pre-remove hook or an application-level transaction),
-// flagged here so it isn't silently dropped when that route is ported.
+// Note: MongoDB has no native cascade. If course deletion is added, it must
+// explicitly delete the course's Documents, Chunks, Units, Topics and Roadmap.
 
 module.exports = mongoose.model("Course", courseSchema);

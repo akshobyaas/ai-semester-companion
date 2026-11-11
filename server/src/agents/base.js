@@ -1,10 +1,9 @@
 /**
- * Ports app/agents/base.py (the "AgentScope" base framework) as closely as
- * JS allows. Python's @dataclass defaults become plain constructor defaults;
- * structlog becomes a minimal console logger — the log *calls* are kept in
- * the same places since they're part of the observable behavior during
- * debugging, even though the log backend itself isn't load-bearing.
+ * Base agent framework: AgentContext (shared state threaded through every
+ * agent call), AgentResult, and BaseAgent.
  */
+
+const { describeLlmError } = require("../services/llmErrors");
 
 const AgentStatus = Object.freeze({
   IDLE: "idle",
@@ -15,18 +14,15 @@ const AgentStatus = Object.freeze({
 });
 
 function log(event, fields = {}) {
-  // Stand-in for structlog.get_logger().info/error(event, **fields).
-  // Deliberately plain — swap for pino/winston later if structured log
-  // aggregation becomes a real need; not worth the dependency for a
-  // final-year prototype.
+  // Minimal console logger. Swap for pino/winston if structured log
+  // aggregation becomes a real need.
   console.log(`[agent] ${event}`, fields);
 }
 
 /**
- * Ports AgentContext — the shared state object threaded through every
- * agent call. `set()` also appends a history entry, exactly like the
- * Python dataclass; this is relied on by runtime.js's executeAgent(),
- * which calls context.set() once per key in an agent's result.data.
+ * Shared state object threaded through every agent call. `set()` also
+ * appends a history entry; runtime.js's executeAgent() relies on this,
+ * calling context.set() once per key in an agent's result.data.
  */
 class AgentContext {
   constructor({ userId = "", courseId = "", topicId = "" } = {}) {
@@ -63,8 +59,8 @@ class AgentContext {
 }
 
 /**
- * Ports AgentResult. Kept as a plain class rather than a frozen object
- * since agents construct these directly (`new AgentResult({...})`).
+ * Outcome of an agent run. A plain class, since agents construct these
+ * directly (`new AgentResult({...})`).
  */
 class AgentResult {
   constructor({ success, data = {}, error = null, nextAgent = null, metadata = {} } = {}) {
@@ -77,13 +73,12 @@ class AgentResult {
 }
 
 /**
- * Ports BaseAgent. Subclasses must implement execute(context). The
- * important behavior to preserve: run() NEVER throws — any exception
- * inside execute() (or pre/post hooks) is caught and converted into a
- * failed AgentResult. This is what lets callers (like the eventual
- * /adaptive/recommend route in Phase 13) treat "agent blew up" and
- * "agent legitimately failed" the same way, without a try/catch at
- * every call site.
+ * Subclasses implement execute(context). run() never throws: any exception
+ * inside execute() (or the pre/post hooks) is converted into a failed
+ * AgentResult, so callers can treat "agent blew up" and "agent failed" the
+ * same way without a try/catch at every call site. LLM provider errors
+ * (quota, bad key, ...) get a readable message and an `httpStatus` in
+ * result.metadata that routes can pass straight through.
  */
 class BaseAgent {
   constructor(name, description = "") {
@@ -124,7 +119,12 @@ class BaseAgent {
     } catch (e) {
       this.status = AgentStatus.FAILED;
       log("agent_error", { agent: this.name, error: e.message });
-      return new AgentResult({ success: false, error: e.message });
+      const llmError = describeLlmError(e);
+      return new AgentResult({
+        success: false,
+        error: llmError ? llmError.message : e.message,
+        metadata: llmError ? { httpStatus: llmError.status } : {},
+      });
     }
   }
 }

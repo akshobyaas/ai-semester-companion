@@ -68,7 +68,7 @@ class EvaluationAgent extends BaseAgent {
         results,
         total_score: totalScore,
         max_score: maxScore,
-        percentage: Math.round(percentage * 10) / 10, // matches Python's round(x, 1)
+        percentage: Math.round(percentage * 10) / 10, // one decimal place
         weak_areas: weakAreas,
         topic: topicTitle,
       },
@@ -77,8 +77,8 @@ class EvaluationAgent extends BaseAgent {
   }
 
   /**
-   * Ports _evaluate_mcq: normalizes to first-character-uppercase match
-   * OR full lowercase text match — either passes.
+   * MCQ check: passes if the first letter matches (case-insensitive) or the
+   * full text matches.
    */
   _evaluateMcq(userAnswer, correctAnswer) {
     const userClean = userAnswer ? userAnswer.trim().toUpperCase().slice(0, 1) : "";

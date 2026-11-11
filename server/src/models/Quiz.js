@@ -45,8 +45,8 @@ const quizAttemptSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    // Denormalized from Quiz->Topic->Unit->Course so GET /quiz/attempts/{course_id}
-    // doesn't need a 3-hop lookup — same tradeoff made for Chunk.courseId.
+    // Denormalized from Quiz -> Topic -> Unit -> Course so course-level
+    // queries don't need a multi-hop lookup.
     courseId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Course",
@@ -54,7 +54,7 @@ const quizAttemptSchema = new mongoose.Schema(
       index: true,
     },
     // { questionId: userAnswer } — Mixed rather than Map so it serializes
-    // to plain JSON the same way the Python JSON column did.
+    // to plain JSON.
     answers: { type: mongoose.Schema.Types.Mixed, default: {} },
     score: { type: Number, default: 0.0 },
     maxScore: { type: Number, default: 0.0 },
@@ -64,12 +64,11 @@ const quizAttemptSchema = new mongoose.Schema(
     weakAreas: { type: mongoose.Schema.Types.Mixed, default: [] },
     completedAt: { type: Date, default: Date.now },
   },
-  { timestamps: false } // Python model only has completed_at, no separate created/updated
+  { timestamps: false }
 );
 
-// GET /quiz/attempts/{course_id} sorts by completed_at desc per user —
-// support that access pattern directly.
-quizAttemptSchema.index({ userId: 1, completedAt: -1 });
+// Supports GET /quiz/attempts/:courseId (per user, newest first).
+quizAttemptSchema.index({ userId: 1, courseId: 1, completedAt: -1 });
 
 module.exports = {
   Quiz: mongoose.model("Quiz", quizSchema),

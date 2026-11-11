@@ -3,18 +3,47 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
 
 const { connectDB } = require("./src/config/db");
+const { describeLlmError } = require("./src/services/llmErrors");
 
 const app = express();
+// Behind nginx in production, so rate limiting sees the real client IP.
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 8000;
-const APP_NAME = process.env.APP_NAME || "AI Learning Engine"; // matches core/config.py's real default, not the README's "AI Semester Companion" marketing name
+const APP_NAME = process.env.APP_NAME || "AI Semester Companion";
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "*", credentials: true }));
-app.use(express.json({ limit: "1mb" })); // explicit limit — file uploads go through multer separately, not this body parser
+app.use(helmet());
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", credentials: true }));
+app.use(express.json({ limit: "1mb" })); // file uploads go through multer separately
 app.use(morgan("dev"));
 
-// Health check — mirrors GET /api/health from the FastAPI app
+// Brute-force protection on login/register, and a broad cap on everything
+// else. Rate limiting is skipped under test so the suite isn't throttled.
+const isTest = process.env.NODE_ENV === "test";
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => isTest,
+  message: { detail: "Too many attempts. Please try again in a few minutes." },
+});
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => isTest,
+  message: { detail: "Too many requests. Please slow down." },
+});
+app.use("/api/v1", apiLimiter);
+app.use("/api/v1/auth/login", authLimiter);
+app.use("/api/v1/auth/register", authLimiter);
+
+// Health check
 app.get("/api/health", (req, res) => {
   res.json({ status: "healthy", app: APP_NAME, version: "1.0.0" });
 });
@@ -29,31 +58,34 @@ app.use("/api/v1/flashcards", require("./src/routes/flashcard.routes"));
 app.use("/api/v1/revision", require("./src/routes/revision.routes"));
 app.use("/api/v1/users", require("./src/routes/users.routes"));
 
-// 404 for any unmatched API route — without this, Express falls through to
-// its default HTML error page, which is unhelpful for a JSON API and was
-// missing entirely before this phase.
+// JSON 404 for unmatched routes (instead of Express's default HTML page)
 app.use((req, res) => {
   res.status(404).json({ detail: `Not found: ${req.method} ${req.originalUrl}` });
 });
 
 /**
- * Global error handler. Distinguishes the error classes that actually show
- * up in practice, rather than flattening everything to a bare 500:
- *   - Malformed JSON body (express.json() throws a SyntaxError with a
- *     `.status`/`.statusCode` of 400 before ever reaching a route handler)
- *   - Mongoose ValidationError (schema validation failure — e.g. hitting a
- *     model's required/enum rules directly, bypassing a route's own checks)
- *   - Mongoose CastError (a malformed ObjectId reaching a query) — several
- *     routes already guard this locally with `.catch(() => null)`, but this
- *     is the backstop for any that don't.
- *   - Everything else falls through to a generic 500, matching the
- *     single generic handler this replaced.
+ * Global error handler. Maps the error classes that occur in practice to
+ * meaningful statuses: malformed JSON (400), Mongoose validation (422),
+ * malformed ObjectId (400), LLM provider errors (429/502/503), and a generic
+ * 500 for everything else.
  */
 app.use((err, req, res, next) => {
   console.error(err);
 
   if (err.type === "entity.parse.failed" || err instanceof SyntaxError) {
     return res.status(400).json({ detail: "Malformed JSON in request body" });
+  }
+
+  if (err.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({ detail: "File exceeds the maximum upload size" });
+  }
+  if (err.name === "MulterError") {
+    return res.status(400).json({ detail: err.message });
+  }
+
+  const llmError = describeLlmError(err);
+  if (llmError) {
+    return res.status(llmError.status).json({ detail: llmError.message });
   }
 
   if (err.name === "ValidationError") {
@@ -65,7 +97,13 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ detail: `Invalid ID format: ${err.value}` });
   }
 
-  return res.status(err.status || 500).json({ detail: err.message || "Internal server error" });
+  const status = err.status || 500;
+  // Never leak internal error details for server faults in production.
+  const detail =
+    status >= 500 && process.env.NODE_ENV === "production"
+      ? "Internal server error"
+      : err.message || "Internal server error";
+  return res.status(status).json({ detail });
 });
 
 async function start() {

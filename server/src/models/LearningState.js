@@ -3,11 +3,9 @@ const mongoose = require("mongoose");
 const DifficultyLevel = ["beginner", "intermediate", "advanced"];
 
 /**
- * Ported as-is from the Python model even though no route read so far
- * (Phase 0) actually writes to it — /adaptive/recommend computes its stats
- * fresh from QuizAttempt + UserProgress every call rather than reading this.
- * Keeping the schema in case agents/runtime.py (Phase 8) or adaptive_agent.py
- * (Phase 13) turns out to persist it as a cache. Flagged, not dropped.
+ * Per-course adaptive state. Currently unused by the routes:
+ * /adaptive/recommend computes its stats fresh from QuizAttempt and
+ * UserProgress on every call.
  */
 const learningStateSchema = new mongoose.Schema(
   {
@@ -24,7 +22,7 @@ const learningStateSchema = new mongoose.Schema(
     revisionQueue: { type: mongoose.Schema.Types.Mixed, default: [] },
     stateData: { type: mongoose.Schema.Types.Mixed, default: null },
   },
-  { timestamps: { createdAt: false, updatedAt: true } } // Python model only has updated_at
+  { timestamps: { createdAt: false, updatedAt: true } }
 );
 
 learningStateSchema.index({ userId: 1, courseId: 1 }, { unique: true });

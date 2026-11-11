@@ -10,9 +10,7 @@ const RoadmapAgent = require("./roadmapAgent");
 const AdaptiveAgent = require("./adaptiveAgent");
 
 /**
- * Ports the module-level `agent_runtime = create_agent_runtime()` singleton.
- * As of Phase 13, every agent from the original app/agents/__init__.py is
- * registered — the runtime is complete.
+ * Builds the runtime with every agent registered to its phase.
  */
 function createAgentRuntime() {
   const runtime = createDefaultRuntime();
@@ -30,7 +28,7 @@ function createAgentRuntime() {
   return runtime;
 }
 
-// Global singleton, mirrors Python's module-level `agent_runtime`.
+// Shared singleton used by the route handlers.
 const agentRuntime = createAgentRuntime();
 
 module.exports = { agentRuntime, createAgentRuntime };

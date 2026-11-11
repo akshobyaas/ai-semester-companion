@@ -13,7 +13,6 @@ const vectorStore = require("../services/vectorStore");
 
 const router = express.Router();
 const UPLOAD_DIR = process.env.UPLOAD_DIR || "./data/uploads";
-const MAX_UPLOAD_SIZE = parseInt(process.env.MAX_UPLOAD_SIZE || "52428800", 10); // 50MB, matches settings.max_upload_size
 
 // POST /ingestion/courses
 router.post("/courses", requireAuth, async (req, res, next) => {
@@ -66,10 +65,6 @@ router.post("/courses/:courseId/upload", requireAuth, upload.array("files"), asy
 
     const createdDocs = [];
     for (const file of files) {
-      if (file.size > MAX_UPLOAD_SIZE) {
-        return res.status(400).json({ detail: `File ${file.originalname} exceeds maximum size` });
-      }
-
       const ext = path.extname(file.originalname).toLowerCase();
       const fileId = crypto.randomUUID();
       const filePath = path.join(courseUploadDir, `${fileId}${ext}`);
@@ -92,6 +87,7 @@ router.post("/courses/:courseId/upload", requireAuth, upload.array("files"), asy
     next(err);
   }
 });
+
 // GET /ingestion/courses/:courseId/documents
 router.get("/courses/:courseId/documents", requireAuth, async (req, res, next) => {
   try {
@@ -108,6 +104,7 @@ router.get("/courses/:courseId/documents", requireAuth, async (req, res, next) =
     next(err);
   }
 });
+
 // POST /ingestion/courses/:courseId/process
 router.post("/courses/:courseId/process", requireAuth, async (req, res, next) => {
   try {
@@ -135,8 +132,7 @@ router.post("/courses/:courseId/process", requireAuth, async (req, res, next) =>
       "doc_types",
       unprocessedDocs.map((d) => d.docType)
     );
-    // Not present in the Python context (see ingestionAgent.js note) — added
-    // so chunks can carry a real documentId instead of just a file path string.
+    // Lets chunks reference a real Document id rather than a file path.
     context.set(
       "document_ids",
       unprocessedDocs.map((d) => d._id)
@@ -161,11 +157,8 @@ router.post("/courses/:courseId/process", requireAuth, async (req, res, next) =>
       pipelineResults[phase] = { success: result.success, error: result.error };
     }
 
-    // DEVIATION FROM THE PYTHON ORIGINAL: it marked every document
-    // `processed = True` even when the pipeline failed partway. A student
-    // whose run hit a temporary LLM error was then stuck — a retry answered
-    // "No unprocessed documents found" and no roadmap ever appeared. Now a
-    // failed run leaves the documents unprocessed, so it can simply be retried.
+    // A failed run leaves the documents unprocessed so it can simply be
+    // retried (e.g. after a temporary LLM error or quota limit).
     const failedPhase = Object.entries(results).find(([, result]) => !result.success);
     if (failedPhase) {
       const [phaseName, result] = failedPhase;
@@ -177,17 +170,8 @@ router.post("/courses/:courseId/process", requireAuth, async (req, res, next) =>
 
     const roadmapData = context.get("roadmap_agent.roadmap", {});
 
-    // MAJOR GAP FOUND & FIXED (Phase 12, NOT present in original — this is
-    // new code, not a port): a full-repo search of app/ turned up ZERO
-    // places that ever create a Unit/Topic/Subtopic/Roadmap database
-    // record. knowledge_agent/weightage_agent/roadmap_agent generate a
-    // roadmap JSON and it was only ever returned in this response — never
-    // persisted. That means, as originally written, GET /learning/topics/:id
-    // (built in Phase 10) and GET /learning/courses/:id/units would be
-    // permanently non-functional after /process, since no Topic document
-    // would ever exist to look up. This gap is severe enough (breaks the
-    // entire app past ingestion) that it's addressed here deliberately,
-    // not silently — only runs when the whole pipeline succeeded.
+    // Persist the generated roadmap as Unit/Topic/Roadmap documents. Only
+    // reached when the whole pipeline succeeded.
     await persistRoadmap(course._id, roadmapData);
 
     // Marked processed only once everything above has been saved, so any
@@ -206,28 +190,16 @@ router.post("/courses/:courseId/process", requireAuth, async (req, res, next) =>
 });
 
 /**
- * NEW (Phase 12, not a port — see the note above where this is called).
- * Walks roadmap.phases[].units[].topics[] and creates real Unit + Topic
- * documents, plus upserts the Roadmap summary document. Design choices
- * made here, since there's no original behavior to match:
- *   - Clears this course's existing Unit/Topic/Roadmap before writing new
- *     ones, so re-running /process after uploading more docs doesn't pile
- *     up duplicate units/topics from the previous run.
- *   - Subtopics are NOT populated: the roadmap JSON schema (as designed in
- *     roadmap_agent.js/roadmap_agent.py) never carries subtopics through
- *     from the knowledge-extraction step — that's an existing data-loss
- *     point in the agent pipeline itself, not something this function
- *     introduces. Topic.subtopics will legitimately be empty until/unless
- *     that's addressed at the agent level.
- *   - Similarly, `prerequisites` (computed by knowledge_agent's
- *     _buildDependencies) never flows into the roadmap schema either, so
- *     Topic.prerequisites stays empty here too.
+ * Walks roadmap.phases[].units[].topics[] and creates real Unit and Topic
+ * documents, then upserts the Roadmap summary document.
+ *   - Existing Units/Topics/Roadmap for the course are cleared first, so
+ *     re-running /process after uploading more documents doesn't duplicate.
+ *   - Subtopics and prerequisites are not populated: the roadmap JSON does
+ *     not carry them through from the knowledge-extraction step.
  */
 async function persistRoadmap(courseId, roadmapData) {
-  // Fetch this course's existing unit ids FIRST, so Topic cleanup can be
-  // scoped correctly — deleting Units before reading their ids would leave
-  // no way to find their Topics, and querying Topics globally (an earlier
-  // draft of this function did) would wrongly delete other courses' data.
+  // Read this course's unit ids first so Topic cleanup is scoped to this
+  // course only.
   const existingUnitIds = await Unit.find({ courseId }).distinct("_id");
   await Topic.deleteMany({ unitId: { $in: existingUnitIds } });
   await Unit.deleteMany({ courseId });
