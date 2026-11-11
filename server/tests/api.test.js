@@ -1,21 +1,13 @@
 const request = require("supertest");
 const mongoose = require("mongoose");
 
-// Cold-start module loading (OpenAI client construction, mongoose, the full
-// agent registry) can exceed Jest's 5s default in a constrained environment
-// even though actual request handling is fast once warm — bumping this is
-// a legitimate tuning need, not a workaround for a slow endpoint.
+// Cold-start module loading (OpenAI client, mongoose, the agent registry)
+// can exceed Jest's 5s default on a slow machine.
 jest.setTimeout(20000);
 
 /**
- * Ports tests/test_api.py. One deliberate upgrade, flagged rather than
- * silent: the original's assertions are tolerant of failure —
- * `assert response.status_code in [201, 500]` — because its fixture never
- * mocks the database, so it can't tell "worked correctly" from "the DB
- * wasn't there." That's a real gap in the original's test rigor, not a
- * behavior worth preserving. This version mocks the User model the same
- * way every phase's manual testing did throughout this migration, so each
- * assertion is a real pass/fail signal instead of "either outcome passes."
+ * API health and auth tests. The User model is mocked, so no database is
+ * needed and every assertion is a real pass/fail signal.
  */
 
 const { User } = require("../src/models");
@@ -39,7 +31,7 @@ describe("API health and auth", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("healthy");
-    expect(res.body.app).toBe("AI Learning Engine");
+    expect(res.body.app).toBe("AI Semester Companion");
   });
 
   test("register a new user succeeds", async () => {
@@ -81,5 +73,65 @@ describe("API health and auth", () => {
     const res = await request(app).get("/api/v1/ingestion/courses");
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe("adaptive recommendation is scoped to its course", () => {
+  const { Course, Unit, Topic, QuizAttempt, UserProgress } = require("../src/models");
+  const { createAccessToken } = require("../src/auth/security");
+
+  const me = { _id: new mongoose.Types.ObjectId(), email: "me@example.com" };
+  const courseA = new mongoose.Types.ObjectId();
+  const courseB = new mongoose.Types.ObjectId();
+  // Course A has a 95% attempt; course B has none.
+  const attempts = [
+    { userId: me._id, courseId: courseA, percentage: 95, weakAreas: [], completedAt: new Date() },
+  ];
+  const saved = {};
+
+  beforeEach(() => {
+    saved.userFindById = User.findById;
+    saved.courseFindOne = Course.findOne;
+    saved.unitFind = Unit.find;
+    saved.topicFind = Topic.find;
+    saved.attemptFind = QuizAttempt.find;
+    saved.progressFind = UserProgress.find;
+
+    User.findById = async () => me;
+    Course.findOne = async () => ({ _id: courseB, userId: me._id });
+    Unit.find = () => ({ distinct: async () => [] });
+    Topic.find = () => ({ distinct: async () => [] });
+    UserProgress.find = async () => [];
+    // Behaves like Mongo: only returns attempts matching the query's filter.
+    QuizAttempt.find = (filter) => {
+      let rows = attempts.filter(
+        (a) =>
+          String(a.userId) === String(filter.userId) &&
+          (!filter.courseId || String(a.courseId) === String(filter.courseId))
+      );
+      const chain = { sort: () => chain, limit: () => chain, then: (res, rej) => Promise.resolve(rows).then(res, rej) };
+      return chain;
+    };
+  });
+
+  afterEach(() => {
+    User.findById = saved.userFindById;
+    Course.findOne = saved.courseFindOne;
+    Unit.find = saved.unitFind;
+    Topic.find = saved.topicFind;
+    QuizAttempt.find = saved.attemptFind;
+    UserProgress.find = saved.progressFind;
+  });
+
+  test("an attempt in course A does not affect /recommend for course B", async () => {
+    const app = require("../server");
+    const token = createAccessToken({ sub: me._id.toString() });
+    const res = await request(app)
+      .get(`/api/v1/adaptive/recommend/${courseB}`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.stats.last_score).toBe(0);
+    expect(res.body.stats.average_score).toBe(0);
   });
 });

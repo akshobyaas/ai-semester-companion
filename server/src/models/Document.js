@@ -31,9 +31,6 @@ const documentSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-    // "metadata" is a reserved-ish word on some Mongoose internals when used
-    // as a top-level key on certain plugins, but is safe as a plain schema
-    // field name here — kept identical to the Python field name intentionally.
     metadata: {
       type: mongoose.Schema.Types.Mixed,
       default: null,
@@ -44,7 +41,7 @@ const documentSchema = new mongoose.Schema(
       index: true, // the /process route queries processed:false frequently
     },
   },
-  { timestamps: { createdAt: true, updatedAt: false } } // Python model has no updated_at for Document
+  { timestamps: { createdAt: true, updatedAt: false } }
 );
 
 module.exports = {

@@ -4,16 +4,6 @@ const { verifyPassword, getPasswordHash } = require("../auth/security");
 
 const router = express.Router();
 
-/**
- * NEW IN PHASE 18 (by explicit request): the legacy settings feature
- * covers university/theme/notification preferences with no equivalent
- * anywhere in the app/ backend to port from — there's no "Settings" model
- * at all in the canonical source. Rather than invent a preferences schema
- * from nothing, this is scoped to what's real and backed by an actual
- * model: updating the User's own full_name, and changing password with
- * the same bcrypt verify/hash flow as auth.routes.js's register/login.
- */
-
 // PUT /users/me — update profile (currently just full_name; email intentionally
 // not editable here to avoid duplicating auth.routes.js's uniqueness handling)
 router.put("/me", requireAuth, async (req, res, next) => {

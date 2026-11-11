@@ -8,7 +8,7 @@ import { usePageTitle } from "../hooks/usePageTitle.js";
 /**
  * Per-question correctness can't be revealed until the whole quiz is
  * submitted — the backend deliberately never sends correct_answer in the
- * quiz payload (confirmed in Phase 11's security test), so instant
+ * quiz payload, so instant
  * per-question feedback would require exposing answers early. The
  * "instant feedback" moment here is the results screen right after
  * submit, where the backend DOES return full per-question feedback.

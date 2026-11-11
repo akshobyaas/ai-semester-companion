@@ -59,9 +59,9 @@ router.post("/doubt", requireAuth, async (req, res, next) => {
     const result = await doubtAgent.run(context);
 
     if (!result.success) {
-      // Exact string from the Python route, not result.error — the
-      // original never surfaces the agent's internal error message here.
-      return res.status(500).json({ detail: "Failed to process doubt" });
+      return res
+        .status(result.metadata?.httpStatus || 500)
+        .json({ detail: result.error || "Failed to process doubt" });
     }
 
     const answer = result.data.answer || "I couldn't find an answer to that question.";
@@ -97,17 +97,14 @@ router.get("/recommend/:courseId", requireAuth, async (req, res, next) => {
       return res.status(404).json({ detail: "Course not found" });
     }
 
-    // QUIRK PRESERVED (flagged, not silently scoped): the Python route
-    // queries recent quiz attempts and progress records by user_id ONLY —
-    // never filtered by course_id. Only total_topics below is actually
-    // scoped to this course. That means the recommendation, last_score,
-    // average_score, and topics_completed here can reflect the student's
-    // activity in a DIFFERENT course entirely. This is the same pattern
-    // as /analytics's score_history below — worth deciding deliberately
-    // whether this is intentional ("overall momentum") or a real bug,
-    // rather than inheriting it by accident.
-    const recentAttempts = await QuizAttempt.find({ userId: req.user._id }).sort({ completedAt: -1 }).limit(5);
-    const progressRecords = await UserProgress.find({ userId: req.user._id });
+    // Everything here is scoped to this course, so recommendations never
+    // reflect the student's activity in a different course.
+    const recentAttempts = await QuizAttempt.find({ userId: req.user._id, courseId })
+      .sort({ completedAt: -1 })
+      .limit(5);
+    const unitIds = await Unit.find({ courseId }).distinct("_id");
+    const courseTopicIds = await Topic.find({ unitId: { $in: unitIds } }).distinct("_id");
+    const progressRecords = await UserProgress.find({ userId: req.user._id, topicId: { $in: courseTopicIds } });
 
     const lastScore = recentAttempts.length ? recentAttempts[0].percentage : 0;
     const avgScore = recentAttempts.length
@@ -116,9 +113,7 @@ router.get("/recommend/:courseId", requireAuth, async (req, res, next) => {
     const consecutiveHigh = recentAttempts.filter((a) => a.percentage >= 80).length;
     const topicsCompleted = progressRecords.filter((p) => p.status === "completed").length;
 
-    // total_topics IS correctly scoped to this course via Unit -> Topic.
-    const unitIds = await Unit.find({ courseId }).distinct("_id");
-    const totalTopics = await Topic.countDocuments({ unitId: { $in: unitIds } });
+    const totalTopics = courseTopicIds.length;
 
     const context = new AgentContext({ userId: req.user._id.toString(), courseId });
     context.set("evaluation_agent.percentage", lastScore);
@@ -132,9 +127,8 @@ router.get("/recommend/:courseId", requireAuth, async (req, res, next) => {
     const result = await adaptiveAgent.run(context);
 
     if (!result.success) {
-      // Matches the original exactly: on agent failure, fall back to a
-      // safe default rather than a 500 — the ONE endpoint in this app
-      // that swallows agent failure this way (flagged back in Phase 0).
+      // Recommendations are a nicety: on agent failure fall back to a safe
+      // default rather than erroring the page.
       return res.json({ action: "continue", recommendation: { reasoning: "Continue learning" } });
     }
 
@@ -167,13 +161,9 @@ router.get("/analytics/:courseId", requireAuth, async (req, res, next) => {
     const topicMap = new Map(courseTopics.map((t) => [t._id.toString(), t.title]));
     const courseTopicIds = courseTopics.map((t) => t._id);
 
-    // progress_records IS correctly scoped to this course.
     const progressRecords = await UserProgress.find({ userId: req.user._id, topicId: { $in: courseTopicIds } });
 
-    // QUIRK PRESERVED: quiz_attempts (feeding score_history below) is
-    // scoped by user_id ONLY, same as /recommend above — NOT filtered to
-    // this course_id. score_history can include quizzes from other courses.
-    const quizAttempts = await QuizAttempt.find({ userId: req.user._id }).sort({ completedAt: 1 });
+    const quizAttempts = await QuizAttempt.find({ userId: req.user._id, courseId }).sort({ completedAt: 1 });
 
     const totalTopics = courseTopics.length;
     const completed = progressRecords.filter((p) => p.status === "completed").length;

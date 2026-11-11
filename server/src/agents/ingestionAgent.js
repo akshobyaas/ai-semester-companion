@@ -4,18 +4,11 @@ const fileProcessor = require("../services/fileProcessor");
 const vectorStore = require("../services/vectorStore");
 
 /**
- * DEVIATION FROM ORIGINAL (flagged, not silent): the Python version stores
- * all chunks from all files in ONE vector_store.add_documents call, with
- * metadata that identifies the source only by a file_path STRING (no real
- * document id). This Mongo port's Chunk schema (Phase 2) requires a real
- * documentId ObjectId — a deliberate improvement for query scoping — so
- * this agent needs actual Document _ids, not just file paths. The route
- * calling this agent (below, in ingestion.routes.js) now passes
- * `documentIds` alongside `filePaths`/`docTypes` to make that possible.
- * Chunks are stored per-document here rather than batched across the whole
- * course in one call (Python batches all chunks' embeddings in a single
- * call for efficiency) — a minor efficiency tradeoff, not a correctness one;
- * worth revisiting if embedding latency becomes a real bottleneck.
+ * Parses uploaded files, chunks them, and stores embedded chunks per
+ * document. Chunks reference a real Document _id (not just a file path), so
+ * the route passes `document_ids` alongside `file_paths` and `doc_types`.
+ * Embeddings are generated per document rather than in one batch for the
+ * whole course; revisit if embedding latency becomes a bottleneck.
  */
 class IngestionAgent extends BaseAgent {
   constructor() {
@@ -73,7 +66,7 @@ class IngestionAgent extends BaseAgent {
         });
       } catch (e) {
         console.error(`[ingestion_agent] file_processing_error file=${filePath} error=${e.message}`);
-        continue; // one bad file doesn't fail the whole batch — matches Python
+        continue; // one bad file doesn't fail the whole batch
       }
     }
 
@@ -89,8 +82,8 @@ class IngestionAgent extends BaseAgent {
   }
 
   /**
-   * Ports _clean_text exactly, including the specific regex patterns for
-   * excessive whitespace, null bytes, and other control characters.
+   * Collapses excessive whitespace and strips null bytes and other control
+   * characters.
    */
   _cleanText(text) {
     let cleaned = text.replace(/\n{3,}/g, "\n\n");

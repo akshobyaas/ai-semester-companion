@@ -37,7 +37,9 @@ router.post("/generate", requireAuth, async (req, res, next) => {
     const agentResult = await quizAgent.run(context);
 
     if (!agentResult.success) {
-      return res.status(500).json({ detail: `Quiz generation failed: ${agentResult.error}` });
+      return res
+        .status(agentResult.metadata?.httpStatus || 500)
+        .json({ detail: `Quiz generation failed: ${agentResult.error}` });
     }
 
     const generatedQuestions = agentResult.data.questions || [];
@@ -88,23 +90,15 @@ router.post("/submit", requireAuth, async (req, res, next) => {
     const { quiz, topic, unit } = owned;
     const courseId = unit.courseId;
 
-    // ANSWER-INDEXING QUIRK (flagged in Phase 0, resolved more robustly here):
-    // the Python original builds the index map from `quiz.questions.index(...)`
-    // — the SQLAlchemy relationship's default (unordered-by-guarantee) load
-    // order — while separately building the evaluation questions list
-    // EXPLICITLY sorted by order_index. If those two orderings ever
-    // diverged, scoring would silently misalign. This Mongo port uses ONE
-    // orderIndex-sorted list for both the id->index lookup AND the
-    // evaluation payload, so the two steps can't drift apart — same
-    // index-based contract the evaluation agent expects, without the
-    // original's latent fragility.
+    // One orderIndex-sorted list is used for both the id -> index lookup and
+    // the evaluation payload, so scoring can't misalign with the questions.
     const sortedQuestions = [...quiz.questions].sort((a, b) => a.orderIndex - b.orderIndex);
 
     const userAnswers = {};
     for (const answer of answers) {
       const idx = sortedQuestions.findIndex((q) => q._id.toString() === answer.question_id);
       if (idx !== -1) {
-        userAnswers[String(idx)] = answer.answer; // unknown question_ids silently skipped, matches original
+        userAnswers[String(idx)] = answer.answer; // unknown question_ids are skipped
       }
     }
 
@@ -130,7 +124,9 @@ router.post("/submit", requireAuth, async (req, res, next) => {
     const evalResult = await evalAgent.run(context);
 
     if (!evalResult.success) {
-      return res.status(500).json({ detail: "Evaluation failed" });
+      return res
+        .status(evalResult.metadata?.httpStatus || 500)
+        .json({ detail: evalResult.error || "Evaluation failed" });
     }
 
     const rawAnswers = {};
@@ -149,11 +145,8 @@ router.post("/submit", requireAuth, async (req, res, next) => {
       weakAreas: evalResult.data.weak_areas || [],
     });
 
-    // QUIRK PRESERVED: only updates progress if a record ALREADY exists —
-    // no UserProgress record is created here if one is missing (e.g. quiz
-    // submitted without ever having viewed the topic first via the lazy
-    // GET /learning/topics/:id flow). Matches the Python `if progress:`
-    // with no else branch.
+    // Progress is only updated if a record already exists (i.e. the student
+    // has opened the topic); none is created here.
     const progress = await UserProgress.findOne({ userId: req.user._id, topicId: topic._id });
     if (progress) {
       progress.score = Math.max(progress.score, evalResult.data.percentage || 0);
@@ -194,9 +187,8 @@ router.get("/attempts/:courseId", requireAuth, async (req, res, next) => {
   }
 });
 
-// Response shaping deliberately excludes correct_answer/explanation from
-// each question — confirmed against the Python QuestionResponse schema,
-// which never includes them (resolves a Phase 0 open item).
+// Responses deliberately exclude correct_answer/explanation from each
+// question so answers can't be read before submitting.
 function quizResponse(quiz) {
   return {
     id: quiz._id,

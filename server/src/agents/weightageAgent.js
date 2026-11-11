@@ -2,17 +2,10 @@ const { BaseAgent, AgentResult } = require("./base");
 const llmService = require("../services/llmService");
 
 /**
- * QUIRK PRESERVED: Python's _apply_weightage does `enriched = structure.copy()`
- * — a SHALLOW copy. The nested `units`/`topics` lists/dicts are the SAME
- * objects as in the original `structure`, so mutating topic["importance_score"]
- * on the "enriched" copy also mutates the original knowledge_structure still
- * held elsewhere in context. JS's `{ ...structure }` has the identical
- * shallow-copy behavior (nested arrays/objects are shared by reference), so
- * this port reproduces the same quirk without any extra effort — flagged
- * here so it's a known fact about this code, not an accidental discovery
- * later. In practice this hasn't caused an observed problem since nothing
- * downstream reads the un-enriched knowledge_structure after this point
- * (roadmap_agent prefers enriched_structure), but it's worth knowing.
+ * Assigns importance scores to topics using past-paper (PYQ) patterns.
+ * Note: the enriched structure is a shallow copy, so nested topic objects
+ * are shared with the knowledge_structure. Nothing downstream
+ * reads the un-enriched version, so this is harmless.
  */
 class WeightageAnalysisAgent extends BaseAgent {
   constructor() {

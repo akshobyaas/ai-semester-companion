@@ -2,8 +2,8 @@ const { BaseAgent, AgentContext, AgentResult } = require("../src/agents/base");
 const { AgentRuntime, LearningPhase, createDefaultHiclaw } = require("../src/agents/runtime");
 
 /**
- * Ports tests/test_agents.py. Same MockAgent pattern, same test names/intent
- * mapped to Jest conventions.
+ * Unit tests for the agent runtime: agent execution, pipelines, adaptive
+ * transitions and HiCLaw rule priorities.
  */
 class MockAgent extends BaseAgent {
   constructor(name = "mock", returnData = {}) {
@@ -102,11 +102,8 @@ describe("HiCLaw rule evaluation", () => {
     expect(hiclaw.getAction(context)).toBe("adaptive_revision");
   });
 
-  // Beyond the original file: the tie-break quirk found and documented in
-  // Phase 13 — worth a permanent regression test since it's easy to
-  // "accidentally fix" during a future refactor without realizing it's
-  // load-bearing for matching the original's real behavior.
-  test("QUIRK: continue_learning wins the tie over course_completion_check (both MEDIUM priority)", () => {
+  // Regression test for the tie-break between equal-priority rules.
+  test("continue_learning wins the tie over course_completion_check (both MEDIUM priority)", () => {
     const hiclaw = createDefaultHiclaw();
     const context = new AgentContext();
     context.set("last_quiz_score", 70);

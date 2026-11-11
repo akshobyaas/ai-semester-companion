@@ -73,7 +73,7 @@ Provide a clear, helpful answer:`;
       systemPrompt,
       temperature: 0.4,
       maxTokens: 1500,
-      useCache: false, // doubts are contextual, don't cache — matches Python exactly
+      useCache: false, // doubts are contextual, don't cache
     });
   }
 }

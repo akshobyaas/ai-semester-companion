@@ -27,7 +27,6 @@ const topicSchema = new mongoose.Schema(
     importanceScore: { type: Number, default: 0.0 },
     pyqFrequency: { type: Number, default: 0 },
     estimatedMinutes: { type: Number, default: 30 },
-    // Python used ARRAY(UUID) for prerequisites; ObjectId refs are the Mongo equivalent
     prerequisites: [{ type: mongoose.Schema.Types.ObjectId, ref: "Topic" }],
     keyPoints: { type: mongoose.Schema.Types.Mixed, default: [] },
     examples: { type: mongoose.Schema.Types.Mixed, default: [] },

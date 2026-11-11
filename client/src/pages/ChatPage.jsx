@@ -6,10 +6,8 @@ import { adaptiveAPI } from "../api/client.js";
 import { usePageTitle } from "../hooks/usePageTitle.js";
 
 /**
- * The backend has no streaming endpoint (confirmed dead code in Phase 14 —
- * generate_stream exists in llm_service.py but nothing calls it), so this
- * is a request/response chat, not token-by-token streaming. Designed around
- * that honestly: a clear "thinking" state instead of pretending to stream.
+ * Request/response chat (the API does not stream), so it shows a clear
+ * "thinking" state while the answer is generated.
  */
 export default function ChatPage() {
   usePageTitle("Ask a doubt");

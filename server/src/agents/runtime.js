@@ -22,7 +22,7 @@ class TransitionRule {
 }
 
 /**
- * Ports AgentRuntime. Two behaviors worth calling out because they're easy
+ * Orchestrates agents. Two behaviors worth calling out because they're easy
  * to get backwards:
  *   - Transition rules sort by priority DESCENDING (higher priority first).
  *   - HiCLaw rules (below) sort by declared-order-of-priority-level
@@ -62,8 +62,8 @@ class AgentRuntime {
     log("executing_agent", { agent: agentName });
     const result = await agent.run(context);
 
-    // Namespace every result field into context as "agentName.key" —
-    // this is how later phases/agents see earlier agents' output.
+    // Namespace every result field into context as "agentName.key" so later
+    // agents can read earlier agents' output.
     for (const [key, value] of Object.entries(result.data)) {
       context.set(`${agentName}.${key}`, value);
     }
@@ -81,12 +81,9 @@ class AgentRuntime {
   }
 
   /**
-   * Sequential, break-on-first-failure — matches the Python version and
-   * resolves Phase 0's open question about pipeline branching: there
-   * isn't any here, it's a straight-line loop. Branching only exists via
-   * executeAdaptiveLoop()/getNextPhase() below, which no current route
-   * calls (ingestion's /process passes an explicit phases list to
-   * execute_pipeline, not the adaptive loop).
+   * Runs the phases in order and stops at the first failure. There is no
+   * branching here; that only exists in executeAdaptiveLoop()/getNextPhase()
+   * below, which are not used by /process.
    */
   async executePipeline(phases, context) {
     const results = {};
@@ -140,7 +137,7 @@ const HiCLawPriority = Object.freeze({
   LOW: "low",
 });
 
-// Declaration order stands in for Python's `list(HiCLawPriority).index(...)`
+// Declaration order defines priority ranking (CRITICAL first)
 // sort key — JS enums have no inherent order, so this array is that order.
 const HICLAW_PRIORITY_ORDER = [
   HiCLawPriority.CRITICAL,

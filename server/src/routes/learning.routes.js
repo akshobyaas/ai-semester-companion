@@ -7,16 +7,6 @@ const { findOwnedCourse, findOwnedTopic } = require("../services/ownership");
 
 const router = express.Router();
 
-/**
- * GAP FIX (Phase 16, not Phase 12 — flagged): these four routes
- * (roadmap/units/progress/next-topic) were promised by Phase 12's title
- * ("... + remaining learning/routes.py") but never actually built — that
- * phase only registered the three pipeline agents. Caught before wiring
- * the frontend to them, rather than repeating the exact mistake this whole
- * migration flagged in the original app (pages wired to endpoints that
- * don't exist). Built now, faithfully, from the real learning/routes.py.
- */
-
 // GET /learning/courses/:courseId/roadmap
 router.get("/courses/:courseId/roadmap", requireAuth, async (req, res, next) => {
   try {
@@ -104,10 +94,7 @@ router.get("/courses/:courseId/progress", requireAuth, async (req, res, next) =>
       total_topics: allTopics.length,
       completed: progressRecords.filter((p) => p.status === "completed").length,
       in_progress: progressRecords.filter((p) => p.status === "in_progress").length,
-      // Matches the original exactly: "not started" = topics with NO
-      // progress record at all, not topics whose status === 'not_started'.
-      // A topic with a 'revision' status record falls into neither
-      // completed/in_progress/not_started here — same gap as the original.
+      // "Not started" means topics with no progress record at all.
       not_started: allTopics.length - progressRecords.length,
       average_score: avgScore,
       topics: allTopics.map((t) => {
@@ -171,9 +158,8 @@ router.get("/courses/:courseId/next-topic", requireAuth, async (req, res, next) 
 });
 
 // GET /learning/topics/:topicId
-// PRESERVED QUIRK: this is a read endpoint with a write side effect — it
-// upserts UserProgress to IN_PROGRESS on every load. Flagged in the Phase 0
-// contract; do not "clean this up" into a pure GET.
+// Note: besides returning the content (generated lazily on first view),
+// this marks the topic as in progress for the current user.
 router.get("/topics/:topicId", requireAuth, async (req, res, next) => {
   try {
     const { topicId } = req.params;
@@ -249,11 +235,9 @@ router.post("/topics/:topicId/complete", requireAuth, async (req, res, next) => 
 });
 
 /**
- * Ports _update_progress(db, user_id, topic_id, status) exactly, including
- * the edge case: attempts only increments on COMPLETED if a progress
- * record already existed — a brand-new record created directly as
- * COMPLETED (e.g. /complete called without ever viewing the topic first)
- * starts at attempts=0, not 1.
+ * Upserts a progress record. `attempts` only increments when an existing
+ * record is marked completed; a new record created directly as completed
+ * starts at 0.
  */
 async function updateProgress(userId, topicId, status) {
   const existing = await UserProgress.findOne({ userId, topicId });

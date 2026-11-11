@@ -5,10 +5,7 @@ import { useAppStore } from "../store/useAppStore.js";
 import { usePageTitle } from "../hooks/usePageTitle.js";
 
 /**
- * Ports the login/register flow from frontend/src/app/auth/page.tsx —
- * same request sequence (login -> store token -> getMe -> navigate), just
- * without framer-motion/react-hot-toast/Next-router, and a fresh visual
- * design rather than the original's dark-gradient SaaS-card look.
+ * Login / register. Flow: login -> store token -> getMe -> navigate.
  */
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);

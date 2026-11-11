@@ -6,7 +6,7 @@ const roadmapSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Course",
       required: true,
-      unique: true, // Python model: course_id unique=True (1–1 relationship)
+      unique: true, // one roadmap per course
       index: true,
     },
     structure: { type: mongoose.Schema.Types.Mixed, default: null },

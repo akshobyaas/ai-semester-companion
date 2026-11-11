@@ -2,25 +2,15 @@ const { Chunk } = require("../models");
 const { embedText, embedTexts } = require("./embeddingService");
 
 /**
- * INFRASTRUCTURE NOTE: MongoDB's $vectorSearch aggregation stage only works
- * on Atlas (or Atlas-equivalent local deployments with mongot), NOT on a
- * plain community `mongo:7` image — which is what docker-compose.dev.yml
- * runs. Rather than force an Atlas cloud dependency into the dev stack,
- * this implements the same brute-force cosine scan that FAISS's
- * IndexFlatIP already does (it's exact search, not ANN — so this is
- * actually equal-fidelity to the original, not a downgrade). This works
- * on any Mongo, local or Atlas, with zero extra index setup. If chunk
- * volume ever gets large enough that an in-memory scan is too slow,
- * swapping in Atlas $vectorSearch later is a contained change scoped to
- * just the `search()` function below.
+ * Retrieval is an exact brute-force cosine scan over a course's chunks.
+ * MongoDB's $vectorSearch only works on Atlas, not on the community
+ * `mongo:7` image used here, and an exact scan needs no extra index setup
+ * and works on any MongoDB. If chunk volume grows large, swapping in Atlas
+ * $vectorSearch is a change contained to `search()` below.
  */
 
 /**
- * Ports add_documents(course_id, texts, metadata, doc_ids).
- * The original's doc_ids-generation quirk (UUID(int=i) restarting from 0
- * on every call, silently colliding ids across calls when doc_ids isn't
- * passed) has no analog here — Mongo assigns a real unique _id per Chunk
- * document automatically, so that bug class doesn't carry over by design.
+ * Embeds and stores chunks for one document.
  */
 async function addDocuments(courseId, documentId, texts, metadataList = null) {
   if (!texts.length) return [];
@@ -40,15 +30,15 @@ async function addDocuments(courseId, documentId, texts, metadataList = null) {
 
 function cosineSim(a, b) {
   // Both vectors are already unit-normalized by embedText/embedTexts
-  // (normalize: true), so dot product alone equals cosine similarity —
-  // same shortcut the Python version relies on via FAISS IndexFlatIP.
+  // (normalize: true), so the dot product alone equals cosine similarity.
   let dot = 0;
   for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
   return dot;
 }
 
 /**
- * Ports search(course_id, query, top_k=5) -> [(text, score, metadata)].
+ * Returns the topK most similar chunks for a course as
+ * [{ text, score, metadata }], best first.
  */
 async function search(courseId, query, topK = 5) {
   const chunks = await Chunk.find({ courseId }).lean();
@@ -67,7 +57,7 @@ async function search(courseId, query, topK = 5) {
 }
 
 /**
- * Ports delete_course_index(course_id).
+ * Deletes all chunks for a course.
  */
 async function deleteCourseIndex(courseId) {
   await Chunk.deleteMany({ courseId });

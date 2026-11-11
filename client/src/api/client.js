@@ -1,14 +1,8 @@
 import axios from "axios";
 
 /**
- * Ports frontend/src/lib/api.ts — NOT services/api.ts. Confirmed in Phase 15
- * that services/api.ts (used by dashboard, settings, and every course/[id]/*
- * page in the original) targets a completely different, LEGACY backend
- * (/courses, /chat/stream, /revision/..., /planner/..., /settings — none of
- * which exist in the app/ backend this whole migration has been porting).
- * lib/api.ts is the one that actually matches: same /api/v1/... paths, same
- * auth/ingestion/learning/quiz/adaptive grouping, confirmed endpoint-for-
- * endpoint against server/src/routes/*.js built in Phases 4-13.
+ * Axios client for the /api/v1 backend. Attaches the JWT from localStorage to
+ * every request and clears it on 401.
  */
 
 const API_BASE = import.meta.env.VITE_API_URL || "";

@@ -1,5 +1,5 @@
-# Dev image for the real Vite + React app (placeholder from Phase 1 replaced in Phase 15).
-FROM node:20-alpine
+# Dev image: Vite dev server with hot reload (source is bind-mounted by docker-compose.dev.yml).
+FROM node:22-alpine
 
 WORKDIR /usr/src/app
 

@@ -8,14 +8,9 @@ const { findOwnedCourse, findOwnedFlashcard } = require("../services/ownership")
 const router = express.Router();
 
 /**
- * NEW IN PHASE 17 (by explicit request, after flagging the gap in Phase 3):
- * ports the flashcard subset of legacy backend/routes/revision.py +
- * backend/agents/orchestrator.py's generate_flashcards. The legacy
- * "revision"/cheat-sheet generation (RevisionLog, /revision/generate,
- * /revision/{course_id}) is NOT ported — only flashcards were asked for.
- * Retrieval uses this app's own vectorStore.search (Phase 6) in place of
- * the legacy orchestrator's ChromaDB-based _get_context — same role,
- * different implementation, already tested.
+ * Flashcards: generated from the course's own material (retrieved via
+ * vectorStore.search) and scheduled for review with the SM-2 spaced
+ * repetition algorithm.
  */
 
 const FLASHCARD_SYSTEM_PROMPT = `You are a Flashcard Generation Agent. Create effective flashcards for spaced repetition learning.
@@ -107,7 +102,7 @@ router.get("/:courseId", requireAuth, async (req, res, next) => {
   }
 });
 
-// POST /flashcards/review — SM-2 spaced repetition, kept identical to the legacy formula
+// POST /flashcards/review — SM-2 spaced repetition
 router.post("/review", requireAuth, async (req, res, next) => {
   try {
     const { flashcard_id: flashcardId, quality } = req.body;

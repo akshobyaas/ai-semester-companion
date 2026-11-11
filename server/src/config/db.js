@@ -2,7 +2,6 @@ const mongoose = require("mongoose");
 
 /**
  * Connects to MongoDB using the URI from environment config.
- * Ports the role of app/database/session.py's init_db().
  */
 async function connectDB() {
   const uri = process.env.MONGODB_URI || "mongodb://localhost:27017/learningagent";

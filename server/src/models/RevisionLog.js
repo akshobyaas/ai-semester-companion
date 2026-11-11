@@ -1,9 +1,8 @@
 const mongoose = require("mongoose");
 
 /**
- * NEW IN PHASE 18 (by explicit request): ports legacy
- * backend/database/models.py's RevisionLog — cheat sheets / quick notes /
- * formula sheets / exam summaries, separate from Flashcard (Phase 17).
+ * Generated revision material: cheat sheets, formula sheets, quick notes and
+ * exam summaries.
  */
 const revisionLogSchema = new mongoose.Schema(
   {

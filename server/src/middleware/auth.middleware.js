@@ -3,10 +3,8 @@ const { User } = require("../models");
 const { JWT_SECRET } = require("../auth/security");
 
 /**
- * Ports get_current_user(). FastAPI raises 401 with WWW-Authenticate: Bearer
- * on: missing/malformed token, invalid signature, missing "sub" claim, or
- * user no longer existing. All four cases map to the same response here,
- * matching the Python version's "credentials_exception" reuse.
+ * Authenticates the Bearer token. A missing/malformed token, invalid
+ * signature, missing "sub" claim, or deleted user all return the same 401.
  */
 async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || "";
