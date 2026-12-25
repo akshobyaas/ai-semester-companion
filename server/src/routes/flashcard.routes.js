@@ -67,7 +67,7 @@ router.post("/generate", requireAuth, async (req, res, next) => {
         answer: card.answer || "",
         topic: card.topic || topic || "General",
         difficulty: card.difficulty || "medium",
-        nextReview: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        nextReview: new Date(), // due now; reviewing a card sets its next date
       }))
     );
 
