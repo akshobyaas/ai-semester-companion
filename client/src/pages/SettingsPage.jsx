@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AppShell from "../components/AppShell.jsx";
 import { userAPI } from "../api/client.js";
 import { useAppStore } from "../store/useAppStore.js";
@@ -18,6 +18,11 @@ export default function SettingsPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState("");
   const [passwordError, setPasswordError] = useState("");
+
+  // After a page reload the user arrives a moment later than this page.
+  useEffect(() => {
+    if (user) setFullName(user.full_name || "");
+  }, [user]);
 
   const handleProfileSave = async (e) => {
     e.preventDefault();
