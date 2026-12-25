@@ -88,7 +88,7 @@ placeholder secret.
 ### Running tests
 
 ```bash
-cd server
+cd server        # or: cd client
 npm install
 npm test
 ```

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import AuthPage from "./pages/AuthPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
@@ -10,9 +11,21 @@ import FlashcardsPage from "./pages/FlashcardsPage.jsx";
 import RevisionPage from "./pages/RevisionPage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
+import { authAPI } from "./api/client.js";
+import { useAppStore } from "./store/useAppStore.js";
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem("access_token");
+  const user = useAppStore((s) => s.user);
+  const setUser = useAppStore((s) => s.setUser);
+
+  // The token survives a page reload but the user in memory doesn't.
+  useEffect(() => {
+    if (token && !user) {
+      authAPI.getMe().then((res) => setUser(res.data)).catch(() => {});
+    }
+  }, [token, user, setUser]);
+
   if (!token) return <Navigate to="/auth" replace />;
   return children;
 }

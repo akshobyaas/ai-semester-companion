@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, BookOpen } from "lucide-react";
 import AppShell from "../components/AppShell.jsx";
-import { ingestionAPI, authAPI } from "../api/client.js";
+import { ingestionAPI } from "../api/client.js";
 import { usePageTitle } from "../hooks/usePageTitle.js";
 import { useAppStore } from "../store/useAppStore.js";
 
 export default function DashboardPage() {
   usePageTitle("My Courses");
-  const { courses, setCourses, addCourse, user, setUser } = useAppStore();
+  const { courses, setCourses, addCourse } = useAppStore();
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
@@ -17,9 +17,6 @@ export default function DashboardPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!user) {
-      authAPI.getMe().then((res) => setUser(res.data)).catch(() => {});
-    }
     ingestionAPI
       .listCourses()
       .then((res) => setCourses(res.data))
