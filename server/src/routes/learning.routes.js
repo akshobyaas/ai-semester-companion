@@ -192,7 +192,19 @@ router.get("/topics/:topicId", requireAuth, async (req, res, next) => {
         topic.keyPoints = agentResult.data.key_points || [];
         topic.examples = agentResult.data.examples || [];
         topic.memoryTricks = agentResult.data.memory_tricks || [];
-        await topic.save();
+        // Not topic.save(): two simultaneous first views would conflict on the
+        // document version and the second would fail.
+        await Topic.updateOne(
+          { _id: topic._id },
+          {
+            $set: {
+              content: topic.content,
+              keyPoints: topic.keyPoints,
+              examples: topic.examples,
+              memoryTricks: topic.memoryTricks,
+            },
+          }
+        );
       }
     }
 
@@ -240,16 +252,13 @@ router.post("/topics/:topicId/complete", requireAuth, async (req, res, next) => 
  * starts at 0.
  */
 async function updateProgress(userId, topicId, status) {
-  const existing = await UserProgress.findOne({ userId, topicId });
+  const update = { $set: { status } };
+  if (status === "completed") update.$inc = { attempts: 1 };
+  const { matchedCount } = await UserProgress.updateOne({ userId, topicId }, update);
 
-  if (existing) {
-    existing.status = status;
-    if (status === "completed") {
-      existing.attempts += 1;
-    }
-    await existing.save();
-  } else {
-    await UserProgress.create({ userId, topicId, status });
+  // An upsert, not a create: a simultaneous request may have just added it.
+  if (matchedCount === 0) {
+    await UserProgress.updateOne({ userId, topicId }, { $set: { status } }, { upsert: true });
   }
 }
 

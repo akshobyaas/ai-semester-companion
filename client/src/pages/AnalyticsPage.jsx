@@ -66,7 +66,7 @@ export default function AnalyticsPage() {
             <h2 className="font-display font-semibold text-ink-900 mb-4">Quiz scores over time</h2>
             <div className="flex items-end gap-2 h-32">
               {data.score_history.map((h, i) => (
-                <div key={i} className="flex-1 flex flex-col items-center justify-end gap-1">
+                <div key={i} className="flex-1 h-full flex flex-col items-center justify-end gap-1">
                   <div
                     className="w-full bg-primary-400 rounded-t-lg transition-all"
                     style={{ height: `${(h.score / maxHistoryScore) * 100}%`, minHeight: "4px" }}
