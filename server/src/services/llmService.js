@@ -8,7 +8,8 @@ const { createClient } = require("redis");
  * and OPENAI_MODEL (for example Groq or Google Gemini); see server/.env.example.
  *
  * Responses are cached in Redis for an hour. Caching fails open: if Redis is
- * unreachable, requests simply skip the cache.
+ * unreachable, requests simply skip the cache. The client keeps reconnecting in
+ * the background, so caching resumes once Redis is back.
  */
 
 const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
@@ -24,20 +25,24 @@ const openai = new OpenAI({
 });
 
 let redisClient = null;
-let redisConnecting = null;
 
-async function getRedis() {
-  if (redisClient) return redisClient;
-  if (!redisConnecting) {
-    redisClient = createClient({ url: process.env.REDIS_URL || "redis://localhost:6379" });
-    redisClient.on("error", () => {
-      // Swallow: every call site below wraps Redis use in try/catch, and this
-      // stops unhandled 'error' events from crashing the process.
+/**
+ * Returns the Redis client, or null while it isn't connected. Never waits:
+ * connect() retries until it succeeds, so awaiting it would hang every LLM
+ * call for as long as Redis is down.
+ */
+function getRedis() {
+  if (!redisClient) {
+    redisClient = createClient({
+      url: process.env.REDIS_URL || "redis://localhost:6379",
+      disableOfflineQueue: true, // fail at once if the connection drops mid-command
     });
-    redisConnecting = redisClient.connect();
+    redisClient.on("error", () => {
+      // Swallow: stops unhandled 'error' events from crashing the process.
+    });
+    redisClient.connect().catch(() => {});
   }
-  await redisConnecting;
-  return redisClient;
+  return redisClient.isReady ? redisClient : null;
 }
 
 function cacheKey(prompt, systemPrompt = "") {
@@ -60,8 +65,7 @@ async function generate(
 
   if (useCache) {
     try {
-      const r = await getRedis();
-      const cached = await r.get(key);
+      const cached = await getRedis()?.get(key);
       if (cached) return cached;
     } catch {
       // Redis unavailable: continue without the cache.
@@ -85,8 +89,7 @@ async function generate(
 
   if (useCache) {
     try {
-      const r = await getRedis();
-      await r.setEx(key, CACHE_TTL_SECONDS, result);
+      await getRedis()?.setEx(key, CACHE_TTL_SECONDS, result);
     } catch {
       // Redis unavailable: skip caching.
     }
